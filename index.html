@@ -293,7 +293,7 @@ body{font-family:"Huninn","Yuanti TC","PingFang TC","Microsoft JhengHei",sans-se
         <div class="mb-1">資料</div>
         <button class="btn block w-full" @click="backup">備份</button>
         <label class="btn block w-full cursor-pointer">還原<input type="file" accept=".json" class="hidden" @change="restore"></label>
-        <button class="btn del block w-full" @click="reset">清空重新開始</button>
+        <button class="btn del block w-full" @click="startReset">清空重新開始</button>
       </div>
     </template>
   </main>
@@ -400,6 +400,29 @@ body{font-family:"Huninn","Yuanti TC","PingFang TC","Microsoft JhengHei",sans-se
     </div>
   </div>
 
+  <div v-if="wipe" class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-6" @click.self="wipe=null">
+    <div class="w-full max-w-sm space-y-3 rounded-3xl bg-white p-5 text-sm">
+      <div class="text-lg">清空驗證 {{ wipe.step }}/3</div>
+      <template v-if="wipe.step===1">
+        <div>請點選：<b>{{ wipe.shapes[wipe.ans][1] }}</b></div>
+        <div class="grid grid-cols-4 gap-2 text-center text-2xl">
+          <button v-for="(s,i) in wipe.shapes" :key="s[0]" class="rounded-2xl border py-3" :class="wipe.pick===i?'border-deep bg-soft':'border-line'" @click="wipe.pick=i">{{ s[0] }}</button>
+        </div>
+      </template>
+      <template v-else-if="wipe.step===2">
+        <div>確定要清空所有資料？此動作無法還原。</div>
+        <button class="btn del w-full" @click="wipeNext">我確定要清空</button>
+      </template>
+      <template v-else>
+        <div>請輸入「清空」確認</div>
+        <input v-model.trim="wipe.word" class="inp" placeholder="清空">
+      </template>
+      <div class="flex gap-2">
+        <button class="btn flex-1" @click="wipe=null">取消</button>
+        <button v-if="wipe.step!==2" class="btn pri flex-1" @click="wipeNext">下一步</button>
+      </div>
+    </div>
+  </div>
   <div v-if="menu" class="fixed inset-0 z-50 flex items-end justify-center bg-black/20" @click.self="menu=null">
     <div class="mb-24 w-[80%] max-w-xs space-y-1 rounded-3xl bg-white p-3 text-sm shadow-xl">
       <button class="btn w-full text-left" @click="menu=null; sh.amt='';">＋ 新增存入</button>
@@ -720,7 +743,7 @@ const app = Vue.createApp({
       keys:['7','8','9','⌫','4','5','6','+','1','2','3','-','.','0','C','OK'],
       tab:'home', month:TODAY.slice(0,7), q:'', cal:false, day:'', rk:'out', rd:'cat', hide:false, ct:'exp',
       jarModes:{ free:'自由儲錢', d365:'365 天儲錢', w52:'52 星期儲錢', m12:'12 個月儲錢', fixed:'定額儲錢' },
-      f:null, pad:true, sh:null, pass:null, menu:null, msg:'', timer:null };
+      f:null, pad:true, sh:null, pass:null, menu:null, wipe:null, msg:'', timer:null };
   },
   watch:{ db:{ deep:true, handler(){ try{ localStorage.setItem(KEY, JSON.stringify(this.db)); }catch(e){} } } },
   computed:{
@@ -1044,7 +1067,17 @@ const app = Vue.createApp({
     /* 資料 */
     backup(){ const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([JSON.stringify(this.db)],{type:'application/json'})); a.download='vsbook-'+TODAY+'.json'; a.click(); },
     restore(e){ const f=e.target.files[0]; if(!f) return; f.text().then(t=>{ const o=JSON.parse(t); if(!valid(o)) throw 0; if(confirm('還原會覆蓋目前資料')) this.db=o; }).catch(()=>this.toast('無效的備份')); },
-    reset(){ if(confirm('清空所有資料？')) this.db=blank(); }
+    startReset(){
+      const shapes=[['●','圓'],['■','方'],['▲','三角'],['★','星']];
+      const i=Math.floor(Math.random()*shapes.length);
+      this.wipe={step:1, shapes, ans:i, pick:-1, word:''};
+    },
+    wipeNext(){
+      const w=this.wipe;
+      if(w.step===1){ if(w.pick!==w.ans) return this.toast('圖形不正確'); w.step=2; }
+      else if(w.step===2){ w.step=3; }
+      else if(w.step===3){ if(w.word!=='清空') return this.toast('請輸入「清空」'); this.db=blank(); this.wipe=null; this.toast('已清空'); }
+    },
   }
 });
 app.mount('#app');
