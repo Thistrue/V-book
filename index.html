@@ -53,7 +53,8 @@ body{font-family:"Huninn","Yuanti TC","PingFang TC","Microsoft JhengHei",sans-se
       </div>
       <span v-else class="text-lg font-medium">{{ navName }}</span>
       <button v-if="tab==='acc'" class="h-8 w-8 rounded-full bg-white/20 text-lg" @click="openAcc()">＋</button>
-      <button v-else-if="tab==='proj'" class="h-8 w-8 rounded-full bg-white/20 text-lg" @click="openProj()">＋</button>
+      <button v-else-if="tab==='budget'" class="h-8 w-8 rounded-full bg-white/20 text-lg" @click="openCatBudget()">＋</button>
+      <button v-else-if="tab==='jar'" class="h-8 w-8 rounded-full bg-white/20 text-lg" @click="openJar()">＋</button>
       <span v-else class="w-8 text-right text-xs opacity-80">V’s</span>
     </div>
 
@@ -156,17 +157,56 @@ body{font-family:"Huninn","Yuanti TC","PingFang TC","Microsoft JhengHei",sans-se
       </div>
     </template>
 
-    <!-- 專案 -->
-    <template v-if="tab==='proj'">
-      <div v-for="s in projStats" :key="s.p.id" class="card" @click="openProj(s.p)">
-        <div class="flex items-center gap-3">
-          <div class="flex h-11 w-11 items-center justify-center rounded-2xl bg-soft text-xl">{{ s.p.icon }}</div>
-          <div class="flex-1">{{ s.p.name }}<div class="text-xs text-mute">{{ s.p.stat?'統計專案':'手動專案' }}</div></div>
-          <div class="text-right">{{ fmt(s.spent) }}<div class="text-xs text-mute">{{ s.p.budget?'/ '+fmt(s.p.budget):'未設預算' }}</div></div>
+    <!-- 預算管理 -->
+    <template v-if="tab==='budget'">
+      <div class="flex items-center justify-between">
+        <button class="chip" @click="sh={k:'books'}">📗 {{ book.name }}</button>
+        <div class="flex items-center gap-2">
+          <button class="chip" @click="shift(-1)">‹</button>
+          <span class="text-sm">{{ (+month.slice(5)) }}月</span>
+          <button class="chip" @click="shift(1)">›</button>
         </div>
-        <div v-if="s.p.budget" class="mt-3 h-1.5 overflow-hidden rounded-full bg-line"><div class="h-full rounded-full" :class="s.pct>100?'bg-rose':'bg-main'" :style="{width:Math.min(100,s.pct)+'%'}"></div></div>
       </div>
-      <div v-if="!bookProjs.length" class="py-10 text-center text-mute">按右上角 ＋ 新增專案</div>
+      <div class="card">
+        <div class="mb-3 flex items-center justify-between"><span class="text-deep">📅 月預算</span></div>
+        <div v-if="!monthBudget" class="flex items-center justify-between">
+          <span class="text-2xl">🌸</span>
+          <button class="chip on" @click="editMonthBudget">設定預算 ›</button>
+        </div>
+        <div v-else>
+          <div class="flex justify-between text-sm"><span>已花費 {{ fmt(mOut) }}</span><span>預算 {{ fmt(monthBudget) }}</span></div>
+          <div class="mt-2 h-2 overflow-hidden rounded-full bg-line"><div class="h-full rounded-full" :class="mOut>monthBudget?'bg-rose':'bg-main'" :style="{width:Math.min(100,mOut/monthBudget*100)+'%'}"></div></div>
+          <div class="mt-2 flex justify-between text-xs text-mute"><span>{{ mOut>monthBudget?'超支':'剩餘' }} {{ fmt(Math.abs(monthBudget-mOut)) }}</span><button class="text-deep" @click="editMonthBudget">修改</button></div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="mb-3 flex items-center justify-between"><span class="text-deep">⊕ 分類預算</span><button class="chip on" @click="openCatBudget()">＋</button></div>
+        <div v-if="!catBudgets.length" class="flex items-center justify-between"><span class="text-2xl">🌷</span><button class="chip" @click="openCatBudget()">設定分類預算 ›</button></div>
+        <div v-for="b in catBudgets" :key="b.id" class="mt-3 border-t border-line pt-3" @click="openCatBudget(b)">
+          <div class="flex justify-between text-sm"><span>{{ b.cat }}</span><span>{{ fmt(spentOf(b.cat)) }} / {{ fmt(b.amount) }}</span></div>
+          <div class="mt-1.5 h-1.5 overflow-hidden rounded-full bg-line"><div class="h-full rounded-full" :class="spentOf(b.cat)>b.amount?'bg-rose':'bg-main'" :style="{width:Math.min(100,spentOf(b.cat)/b.amount*100)+'%'}"></div></div>
+        </div>
+      </div>
+    </template>
+
+    <!-- 豬仔錢罌 -->
+    <template v-if="tab==='jar'">
+      <div v-for="j in bookJars" :key="j.id" class="card" @click="openJar(j)">
+        <div class="flex items-center gap-3">
+          <div class="flex h-12 w-12 items-center justify-center rounded-2xl bg-soft text-2xl">🐷</div>
+          <div class="flex-1">
+            <div>{{ j.name }}</div>
+            <div class="text-xs text-mute">{{ jarModes[j.mode] }} · 目標 {{ fmt(j.target, j.currency) }}</div>
+          </div>
+          <div class="text-right">{{ fmt(jarBal(j), j.currency) }}<div class="text-xs text-mute">{{ j.target?Math.round(jarBal(j)/j.target*100):0 }}%</div></div>
+        </div>
+        <div class="mt-3 h-2 overflow-hidden rounded-full bg-line"><div class="h-full rounded-full bg-main" :style="{width:Math.min(100,j.target?jarBal(j)/j.target*100:0)+'%'}"></div></div>
+      </div>
+      <div v-if="!bookJars.length" class="card text-center">
+        <div class="py-6 text-5xl">🐷</div>
+        <p class="text-mute">還沒有儲錢罐</p>
+        <button class="btn pri mt-3" @click="openJar()">開始儲錢</button>
+      </div>
     </template>
 
     <!-- 報表 -->
@@ -343,7 +383,20 @@ body{font-family:"Huninn","Yuanti TC","PingFang TC","Microsoft JhengHei",sans-se
         <div class="card space-y-2.5 text-sm">
           <label class="block">名稱<input v-model.trim="sh.d.name" class="inp mt-1"></label>
           <label class="block">主幣種<select v-model="sh.d.currency" class="inp mt-1"><option v-for="c in currencies" :key="c.code" :value="c.code">{{ c.code }}</option></select></label>
-          <label class="block">帳戶分組<select v-model="sh.d.group" class="inp mt-1"><option v-for="(g,k) in groups" :key="k" :value="k">{{ g[0] }}</option></select></label>
+          <label class="block">帳戶分組
+            <select v-model="sh.d.group" class="inp mt-1">
+              <option value="cash">現金帳戶</option>
+              <option value="bank">銀行帳戶</option>
+              <option value="stored">儲值帳戶</option>
+              <option value="card">信用帳戶</option>
+              <option value="voucher">禮券</option>
+              <option value="points">紅利點數</option>
+              <option value="insurance">保單</option>
+              <option value="stock">證券戶</option>
+              <option value="crypto">加密貨幣</option>
+              <option value="other">其他</option>
+            </select>
+          </label>
           <label class="block">初始金額<input v-model="sh.bal" type="number" class="inp mt-1"></label>
           <label class="flex items-center justify-between">信用帳戶<input v-model="sh.d.credit" type="checkbox" class="h-5 w-5"></label>
           <template v-if="sh.d.credit">
@@ -364,21 +417,54 @@ body{font-family:"Huninn","Yuanti TC","PingFang TC","Microsoft JhengHei",sans-se
         </div>
       </template>
 
-      <template v-if="sh.k==='proj'">
-        <div class="text-lg">{{ sh.d.id?'專案':'新增專案' }}</div>
-        <input v-model.trim="sh.d.name" class="inp" placeholder="專案名稱">
+      <template v-if="sh.k==='budget'">
+        <div class="text-lg">{{ sh.d.id?'修改分類預算':'新增分類預算' }}</div>
+        <select v-model="sh.d.cat" class="inp"><option v-for="c in db.cats.exp" :key="c.n" :value="c.n">{{ c.i }} {{ c.n }}</option></select>
+        <input v-model="sh.d.amount" type="number" class="inp" placeholder="預算金額">
+        <div class="flex gap-2">
+          <button v-if="sh.d.id" class="btn del" @click="delCatBudget">刪除</button>
+          <button class="btn pri" @click="saveCatBudget">儲存</button>
+        </div>
+      </template>
+
+      <template v-if="sh.k==='jar'">
+        <div class="text-lg">{{ sh.d.id?'儲錢罐':'新增儲錢罐' }}</div>
+        <input v-model.trim="sh.d.name" class="inp" placeholder="名稱，例如 我的儲錢罐">
         <div class="grid grid-cols-2 gap-2">
-          <select v-model="sh.d.cycle" class="inp"><option value="m">每月</option><option value="all">累計</option></select>
-          <input v-model="sh.d.budget" type="number" class="inp" placeholder="預算">
+          <select v-model="sh.d.mode" class="inp"><option v-for="(l,k) in jarModes" :key="k" :value="k">{{ l }}</option></select>
+          <select v-model="sh.d.currency" class="inp"><option v-for="c in currencies" :key="c.code" :value="c.code">{{ c.code }}</option></select>
+        </div>
+        <input v-model="sh.d.target" type="number" class="inp" placeholder="目標金額">
+        <div class="grid grid-cols-2 gap-2">
+          <select v-model="sh.d.from" class="inp"><option value="">轉出帳戶</option><option v-for="a in bookAccs" :key="a.id" :value="a.id">{{ a.name }}</option></select>
+          <select v-model="sh.d.to" class="inp"><option value="">轉入帳戶</option><option v-for="a in bookAccs" :key="a.id" :value="a.id">{{ a.name }}</option></select>
         </div>
         <div class="flex gap-2">
-          <button class="chip" :class="{on:!sh.d.stat}" @click="sh.d.stat=false">手動</button>
-          <button class="chip" :class="{on:sh.d.stat}" @click="sh.d.stat=true">統計</button>
+          <button v-if="sh.d.id" class="btn del" @click="delJar">刪除</button>
+          <button class="btn pri" @click="saveJar">{{ sh.d.id?'儲存':'開始儲錢' }}</button>
         </div>
-        <div class="flex gap-2">
-          <button v-if="sh.d.id" class="btn del" @click="delProj">刪除</button>
-          <button class="btn pri" @click="saveProj">儲存</button>
-        </div>
+        <template v-if="sh.d.id">
+          <div class="card text-center">
+            <div class="text-2xl text-deep">🐷 {{ fmt(jarBal(sh.d), sh.d.currency) }}</div>
+            <div class="mt-2 h-2 overflow-hidden rounded-full bg-line"><div class="h-full rounded-full bg-main" :style="{width:Math.min(100,sh.d.target?jarBal(sh.d)/sh.d.target*100:0)+'%'}"></div></div>
+            <div class="mt-1 text-xs text-mute">目標 {{ fmt(sh.d.target, sh.d.currency) }}</div>
+          </div>
+          <div class="flex gap-2">
+            <input v-model="sh.amt" type="number" class="inp" placeholder="金額">
+            <input v-model="sh.note" class="inp" placeholder="備註">
+          </div>
+          <div class="flex gap-2">
+            <button class="btn pri" @click="jarMove(1)">存入</button>
+            <button class="btn" @click="jarMove(-1)">取出</button>
+          </div>
+          <div class="divide-y divide-line rounded-2xl bg-white px-4 text-sm">
+            <div v-for="m in jarMoves(sh.d.id)" :key="m.id" class="flex justify-between py-2">
+              <span>{{ m.date }} {{ m.note }}</span>
+              <span :class="m.amt>0?'text-deep':'text-rose'">{{ m.amt>0?'+':'' }}{{ fmt(m.amt, sh.d.currency) }}</span>
+            </div>
+            <div v-if="!jarMoves(sh.d.id).length" class="py-4 text-center text-mute">還沒有存取記錄</div>
+          </div>
+        </template>
       </template>
 
       <template v-if="sh.k==='cat'">
@@ -460,7 +546,7 @@ function blank() {
   return {
     books:[b], cur:'b1',
     rates:{ HKD:1, USD:7.8, JPY:0.052, EUR:8.5, GBP:9.9, CNY:1.08, TWD:0.25, KRW:0.0055 },
-    cats:defCats(), mem:{}, tpls:[], rules:[],
+    cats:defCats(), mem:{}, tpls:[], rules:[], recs:[], budgets:[], jars:[], jarMoves:[],
     accs:[
       mkA({ id:'a1', book:'b1', name:'Cash', group:'cash', init:500 }),
       mkA({ id:'a2', book:'b1', name:'Hang Seng Bank', group:'bank', init:10000 }),
@@ -473,16 +559,17 @@ function blank() {
 }
 const valid = o => o && Array.isArray(o.books) && Array.isArray(o.accs);
 function load() {
-  try { const o = JSON.parse(localStorage.getItem(KEY)); if (valid(o)) return o; } catch(e) {}
+  try { const o = JSON.parse(localStorage.getItem(KEY)); if (valid(o)) { o.recs=o.recs||[]; o.budgets=o.budgets||[]; o.jars=o.jars||[]; o.jarMoves=o.jarMoves||[]; return o; } } catch(e) {}
   return blank();
 }
 
 const app = Vue.createApp({
   data() {
     return { db:load(), today:TODAY, types:TYPES, groupsMap:GROUPS, mainTypes:MAIN,
-      nav:[['home','明細','📒'],['acc','資產','👛'],['proj','專案','🎯'],['report','報表','📊'],['set','設定','⚙️']],
+      nav:[['home','明細','📒'],['acc','資產','👛'],['budget','預算','🌸'],['jar','豬仔','🐷'],['set','設定','⚙️']],
       keys:['7','8','9','⌫','4','5','6','+','1','2','3','-','.','0','C','OK'],
       tab:'home', month:TODAY.slice(0,7), q:'', cal:false, day:'', rk:'out', rd:'cat', hide:false, ct:'exp',
+      jarModes:{ free:'自由儲錢', d365:'365 天儲錢', w52:'52 星期儲錢', m12:'12 個月儲錢', fixed:'定額儲錢' },
       f:null, pad:true, sh:null, msg:'', timer:null };
   },
   watch:{ db:{ deep:true, handler(){ try{ localStorage.setItem(KEY, JSON.stringify(this.db)); }catch(e){} } } },
@@ -542,12 +629,9 @@ const app = Vue.createApp({
     formCats(){ return this.f ? this.db.cats[this.f.type] : []; },
     subs(){ const c=this.f && this.db.cats[this.f.type].find(c=>c.n===this.f.cat); return c?c.s:[]; },
     isDebt(){ return this.f && (this.f.type==='recv'||this.f.type==='pay'); },
-    projStats(){
-      return this.bookProjs.map(p=>{
-        const spent = sum(this.bookRecs.filter(r=>r.proj===p.id && (!p.cycle||p.cycle==='m'?r.date.startsWith(TODAY.slice(0,7)):true) && r.type==='exp'), r=>this.toBase(r.amt,r));
-        return {p, spent, pct:p.budget?spent/p.budget*100:0};
-      });
-    },
+    bookJars(){ return (this.db.jars||[]).filter(j=>j.book===this.book.id); },
+    monthBudget(){ const b=(this.db.budgets||[]).find(x=>x.book===this.book.id && x.month===this.month && !x.cat); return b?b.amount:0; },
+    catBudgets(){ return (this.db.budgets||[]).filter(x=>x.book===this.book.id && x.month===this.month && x.cat); },
     report(){
       const g={};
       this.mRecs.forEach(r=>{
@@ -638,16 +722,49 @@ const app = Vue.createApp({
       this.db.accs=this.db.accs.filter(a=>a.id!==this.sh.d.id); this.sh=null;
     },
 
-    /* 專案 */
-    openProj(p){ this.sh={k:'proj', d:p?clone(p):{id:'',name:'',icon:'✈️',cycle:'m',budget:'',stat:false,book:this.book.id}}; },
-    saveProj(){
-      const d=clone(this.sh.d); if(!d.name) return this.toast('請填寫名稱');
-      d.budget=r2(d.budget);
-      if(d.id) this.db.projs=this.db.projs.map(p=>p.id===d.id?d:p);
-      else { d.id=uid(); d.book=this.book.id; this.db.projs.push(d); }
+    /* 預算 */
+    spentOf(cat){ return sum(this.bookRecs.filter(r=>r.cat===cat && r.type==='exp' && r.date.startsWith(this.month)), r=>this.toBase(r.amt,r)); },
+    editMonthBudget(){
+      const n = prompt('這個月的總預算', this.monthBudget || '');
+      if(n===null) return;
+      const amount = r2(n);
+      const i = (this.db.budgets||[]).findIndex(x=>x.book===this.book.id && x.month===this.month && !x.cat);
+      if(i>=0) this.db.budgets[i].amount = amount;
+      else this.db.budgets.push({ id:uid(), book:this.book.id, month:this.month, cat:'', amount });
+    },
+    openCatBudget(b){ this.sh={k:'budget', d:b?clone(b):{id:'',cat:this.db.cats.exp[0].n, amount:'', book:this.book.id, month:this.month}}; },
+    saveCatBudget(){
+      const d=clone(this.sh.d); if(!(d.amount>0)) return this.toast('請填預算');
+      d.amount=r2(d.amount); d.book=this.book.id; d.month=this.month;
+      if(d.id) this.db.budgets=this.db.budgets.map(x=>x.id===d.id?d:x);
+      else { d.id=uid(); this.db.budgets.push(d); }
       this.sh=null;
     },
-    delProj(){ this.db.projs=this.db.projs.filter(p=>p.id!==this.sh.d.id); this.sh=null; },
+    delCatBudget(){ this.db.budgets=this.db.budgets.filter(x=>x.id!==this.sh.d.id); this.sh=null; },
+
+    /* 豬仔錢罌 */
+    jarBal(j){ return sum((this.db.jarMoves||[]).filter(m=>m.jar===j.id), m=>m.amt); },
+    jarMoves(id){ return (this.db.jarMoves||[]).filter(m=>m.jar===id).slice().reverse(); },
+    openJar(j){ this.sh={k:'jar', amt:'', note:'', d:j?clone(j):{id:'', name:'我的儲錢罐', mode:'free', currency:this.book.base, target:50000, from:'', to:'', book:this.book.id}}; },
+    saveJar(){
+      const d=clone(this.sh.d); if(!d.name) return this.toast('請填寫名稱');
+      d.target=r2(d.target); d.book=this.book.id;
+      if(d.id) this.db.jars=this.db.jars.map(j=>j.id===d.id?d:j);
+      else { d.id=uid(); this.db.jars.push(d); }
+      this.sh=null; this.toast('已儲存');
+    },
+    delJar(){
+      if(!confirm('刪除這個儲錢罐？')) return;
+      this.db.jars=this.db.jars.filter(j=>j.id!==this.sh.d.id);
+      this.db.jarMoves=this.db.jarMoves.filter(m=>m.jar!==this.sh.d.id);
+      this.sh=null;
+    },
+    jarMove(sign){
+      const amt=r2(this.sh.amt)*sign;
+      if(!amt) return this.toast('請輸入金額');
+      this.db.jarMoves.push({ id:uid(), jar:this.sh.d.id, amt, date:TODAY, note:this.sh.note||'' });
+      this.sh.amt=''; this.sh.note=''; this.toast(sign>0?'已存入':'已取出');
+    },
 
     /* 類別 */
     openCat(c){ this.sh=c?{k:'cat',old:c.n,n:c.n,i:c.i,color:c.color,s:c.s.slice()}:{k:'cat',old:'',n:'',i:'🌟',color:'#8aa087',s:[]}; },
