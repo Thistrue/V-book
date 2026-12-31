@@ -471,7 +471,15 @@ body{font-family:"Huninn","Yuanti TC","PingFang TC","Microsoft JhengHei",sans-se
   <div v-if="sh" class="fixed inset-0 z-30 flex items-end justify-center bg-black/30" @click.self="sh=null">
     <div class="max-h-[90vh] w-full max-w-md space-y-3 overflow-y-auto rounded-t-[28px] bg-paper p-5 pb-8">
 
-      <template v-if="sh.k==='books'">
+      <template v-if="sh.k==='group'">
+        <div class="text-lg">{{ sh.id?'編輯分組':'新增分組' }}</div>
+        <input v-model.trim="sh.name" class="inp" placeholder="名稱">
+        <div class="text-sm text-mute">選擇圖示</div>
+        <div class="grid grid-cols-6 gap-2 text-center text-2xl">
+          <button v-for="i in ['👛','🏦','💳','🎟️','🎁','🛡️','📈','₿','📦','💰','💵','💴','🏠','🚗','🍔','🐱','🐟','🎀','🧶','🐾','📱','🛒']" :key="i" class="rounded-xl border py-2" :class="sh.icon===i?'border-deep bg-soft':'border-line'" @click="sh.icon=i">{{ i }}</button>
+        </div>
+        <button class="btn pri w-full" @click="saveGroup">儲存</button>
+      </template>
         <div class="text-lg">切換賬本</div>
         <button v-for="b in db.books" :key="b.id" class="btn block w-full text-left" @click="cur=b.id;sh=null">{{ b.name }} · {{ b.base }}</button>
       </template>
@@ -729,7 +737,7 @@ const CATI = {飲食:'🐟',交通:'🐾',娛樂:'🧶',購物:'🎀',個人:'�
 function applyCatIcons(o){
   if(o.cats) for(const k of Object.keys(o.cats)) (o.cats[k]||[]).forEach(c=>{ if(CATI[c.n]) c.i=CATI[c.n]; else if(!c.i||c.i==='💰') c.i='🐱'; });
   const GI={cash:'👛',bank:'🏦',stored:'💳',card:'💳',voucher:'🎟️',points:'🎁',insurance:'🛡️',stock:'📈',crypto:'₿',other:'📦'};
-  (o.groups||[]).forEach(g=>{ if(GI[g.id]) g.icon=GI[g.id]; });
+  (o.groups||[]).forEach(g=>{ if(!g.icon) g.icon='📦'; });
 }
 function load() {
   try { const o = JSON.parse(localStorage.getItem(KEY)); if (valid(o)) { o.recs=o.recs||[]; o.budgets=o.budgets||[]; o.jars=o.jars||[]; o.jarMoves=o.jarMoves||[]; if(!o.groups) o.groups=blank().groups; applyCatIcons(o); return o; } } catch(e) {}
@@ -893,16 +901,14 @@ const app = Vue.createApp({
     confirmRec(r){ r.pending=false; if(r.date>TODAY) r.date=TODAY; this.toast('已入帳'); },
     payBill(a){ const from=this.bookAccs.find(x=>x.group==='bank')||this.bookAccs[0]; this.newRec({type:'tr', cat:'信用卡繳款', acc:from.id, to:a.id, amt:Math.max(0,-this.bal(a)), name:'繳'+a.name}); },
 
-    groupOf(id){ const g=(this.db.groups||[]).find(x=>x.id===id); const map={cash:'👛',bank:'🏦',stored:'💳',card:'💳',voucher:'🎟️',points:'🎁',insurance:'🛡️',stock:'📈',crypto:'₿',other:'📦'}; return {name:g?g.name:'其他', icon:map[id]||(g&&g.icon)||'📦'}; },
-    addGroup(){
-      const name = prompt('分組名稱'); if(!name) return;
-      const icon = prompt('圖示（例如 💼）','📦') || '📦';
-      this.db.groups.push({ id:uid(), name, icon });
-    },
-    renameGroup(g){
-      const name = prompt('新名稱', g.name); if(!name) return;
-      const icon = prompt('圖示', g.icon) || g.icon;
-      g.name = name; g.icon = icon;
+    groupOf(id){ const g=(this.db.groups||[]).find(x=>x.id===id); return {name:g?g.name:'其他', icon:(g&&g.icon)||'📦'}; },
+    addGroup(){ this.sh={k:'group', id:'', name:'', icon:'📦'}; },
+    renameGroup(g){ this.sh={k:'group', id:g.id, name:g.name, icon:g.icon||'📦'}; },
+    saveGroup(){
+      const s=this.sh; if(!s.name) return this.toast('請填寫名稱');
+      if(s.id){ const g=this.db.groups.find(x=>x.id===s.id); if(g){ g.name=s.name; g.icon=s.icon; } }
+      else this.db.groups.push({id:uid(), name:s.name, icon:s.icon});
+      this.sh=null;
     },
     moveGroup(i,k){ const l=this.db.groups; if(i+k<0||i+k>=l.length) return; const [g]=l.splice(i,1); l.splice(i+k,0,g); },
     delGroup(g){
