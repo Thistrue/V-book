@@ -356,8 +356,8 @@ body{font-family:"Huninn","Yuanti TC","PingFang TC","Microsoft JhengHei",sans-se
         <input v-model="f.tagText" class="inp" placeholder="#標籤 / 紅利回饋">
         <textarea v-model.trim="f.note" rows="2" class="inp" placeholder="備註"></textarea>
         <div class="rounded-xl bg-paper p-3 text-sm">
-          <div class="mb-2 text-deep">賬單相片</div>
-          <input type="file" accept="image/*" capture="environment" class="text-xs" @change="onPhoto">
+          <div class="mb-2 text-deep">從相簿上載賬單</div>
+          <input type="file" accept="image/*" class="text-xs" @change="onPhoto">
           <div v-if="f.photo" class="mt-2">
             <img :src="f.photo" class="h-28 rounded-xl object-cover">
             <button class="mt-1 text-xs text-rose" @click="f.photo=''">移除相片</button>
