@@ -1,0 +1,697 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#8aa087">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="V’s book">
+<title>V’s book</title>
+<script src="https://cdn.jsdelivr.net/npm/vue@3/dist/vue.global.prod.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Huninn&display=swap">
+<style type="text/tailwindcss">
+@theme {
+  --color-main: #8aa087;
+  --color-deep: #6c846a;
+  --color-soft: #e1e9de;
+  --color-paper: #f6f7f2;
+  --color-ink: #3f4540;
+  --color-mute: #9aa39a;
+  --color-line: #e8ece6;
+  --color-rose: #c46f6f;
+}
+</style>
+<style>
+[v-cloak]{display:none}
+body{font-family:"Huninn","Yuanti TC","PingFang TC","Microsoft JhengHei",sans-serif;-webkit-tap-highlight-color:transparent;background:#e8ede4}
+.card{background:#fff;border-radius:22px;padding:16px;box-shadow:0 4px 16px rgba(90,110,90,.06)}
+.inp{width:100%;min-width:0;border:1.5px solid #e8ece6;border-radius:14px;padding:10px 12px;background:#fafbf9;outline:none;font-size:16px;color:#3f4540}
+.inp:focus{border-color:#8aa087}
+.chip{border-radius:999px;padding:6px 13px;font-size:13px;white-space:nowrap;background:#e1e9de;color:#6c846a}
+.chip.on{background:#8aa087;color:#fff}
+.btn{flex:1;border-radius:16px;padding:11px 14px;text-align:center;background:#e1e9de;color:#6c846a}
+.btn.pri{background:#8aa087;color:#fff}
+.btn.del{background:#f8e7e6;color:#c46f6f}
+.key{background:#fff;border:1.5px solid #5a5f59;border-radius:16px;height:46px;font-size:20px}
+.noscroll::-webkit-scrollbar{display:none}.noscroll{scrollbar-width:none}
+</style>
+</head>
+<body class="text-ink">
+<div id="app" v-cloak class="relative mx-auto min-h-screen max-w-md bg-paper pb-36 shadow-xl">
+
+  <!-- 頁首 -->
+  <header class="rounded-b-[28px] bg-main px-5 pb-5 pt-5 text-white">
+    <div class="flex items-center justify-between gap-2">
+      <button class="flex items-center gap-1 text-sm opacity-95" @click="sh={k:'books'}">
+        <span class="text-base">☰</span> {{ book.name }}
+      </button>
+      <div v-if="tab==='home'||tab==='report'" class="flex items-center gap-2">
+        <button class="h-8 w-8 rounded-full bg-white/20" @click="shift(-1)">‹</button>
+        <button class="text-lg" @click="goToday">{{ monthText }}</button>
+        <button class="h-8 w-8 rounded-full bg-white/20" @click="shift(1)">›</button>
+      </div>
+      <span v-else class="text-lg font-medium">{{ navName }}</span>
+      <button v-if="tab==='acc'" class="h-8 w-8 rounded-full bg-white/20 text-lg" @click="openAcc()">＋</button>
+      <button v-else-if="tab==='proj'" class="h-8 w-8 rounded-full bg-white/20 text-lg" @click="openProj()">＋</button>
+      <span v-else class="w-8 text-right text-xs opacity-80">V’s</span>
+    </div>
+
+    <div v-if="tab==='home'||tab==='report'" class="mt-4 grid grid-cols-3 gap-2 text-center text-sm">
+      <div v-for="s in [['支出',mOut],['收入',mIn],['結餘',mIn-mOut]]" :key="s[0]" class="rounded-2xl bg-white/15 px-1 py-2.5">
+        <div class="text-xs opacity-90">{{ s[0] }}</div>
+        <div class="mt-0.5 truncate">{{ fmt(s[1]) }}</div>
+      </div>
+    </div>
+
+    <div v-if="tab==='acc'" class="mt-4">
+      <button class="text-sm opacity-90" @click="hide=!hide">淨資產 {{ hide?'（顯示）':'（隱藏）' }}</button>
+      <div class="my-1 text-3xl">{{ money(netAssets) }}</div>
+      <div class="mt-2 flex gap-2 text-sm">
+        <span class="rounded-full bg-white/25 px-2 py-0.5">總 {{ money(assets) }}</span>
+        <span class="rounded-full bg-rose/80 px-2 py-0.5">債 {{ money(debts) }}</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="space-y-3 p-4">
+
+    <!-- 明細 -->
+    <template v-if="tab==='home'">
+      <div class="flex gap-2">
+        <input v-model.trim="q" class="inp" placeholder="搜尋名稱、商家、#標籤">
+        <button class="chip" :class="{on:cal}" @click="cal=!cal;day=''">月曆</button>
+      </div>
+
+      <div v-if="!q && reminders.length" class="card">
+        <div class="mb-1 text-sm text-deep">🔔 待確認入帳</div>
+        <div v-for="r in reminders" :key="r.id" class="flex items-center justify-between gap-2 py-1.5">
+          <div class="min-w-0 flex-1" @click="openRec(r)"><div class="truncate">{{ title(r) }} {{ fmt(r.amt, r.currency) }}</div>
+            <div class="text-xs" :class="r.date>=today?'text-mute':'text-rose'">{{ types[r.type] }} · {{ r.date }}</div></div>
+          <button class="chip on" @click="confirmRec(r)">入帳</button>
+        </div>
+      </div>
+
+      <div v-if="!q && bills.length" class="card">
+        <div class="mb-1 text-sm text-deep">待繳卡費</div>
+        <div v-for="b in bills" :key="b.a.id" class="flex items-center justify-between py-1">
+          <div>{{ b.a.name }} {{ fmt(b.left, b.a.currency) }}<div class="text-xs text-mute">繳款日 {{ b.due }}</div></div>
+          <button class="chip on" @click="payBill(b.a)">繳款</button>
+        </div>
+      </div>
+
+      <div v-if="cal" class="card">
+        <div class="grid grid-cols-7 gap-1 text-center text-xs text-mute"><div v-for="w in '日一二三四五六'.split('')" :key="w">{{ w }}</div></div>
+        <div class="mt-2 grid grid-cols-7 gap-1 text-center">
+          <div v-for="n in calPad" :key="'p'+n"></div>
+          <button v-for="c in calDays" :key="c.d" @click="day=day===c.d?'':c.d" class="h-11 rounded-xl text-sm" :class="day===c.d?'bg-main text-white':c.d===today?'bg-soft':''">
+            {{ c.n }}<div class="text-[10px] leading-3" :class="day===c.d?'':'text-rose'">{{ c.v?Math.round(c.v):'' }}</div>
+          </button>
+        </div>
+      </div>
+
+      <div v-for="g in groups" :key="g.d">
+        <div class="mb-1 flex justify-between px-2 text-sm"><span>{{ dLabel(g.d) }}</span>
+          <span class="text-xs"><b class="rounded bg-[#efc4c0] px-1 font-normal text-white">支</b> {{ fmt(g.out) }}
+            <b class="ml-1 rounded bg-main px-1 font-normal text-white">入</b> {{ fmt(g.inc) }}</span></div>
+        <div class="divide-y divide-line rounded-3xl bg-white px-4">
+          <div v-for="r in g.items" :key="r.id" class="flex cursor-pointer items-center gap-3 py-3" @click="openRec(r)">
+            <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-paper text-xl">{{ icon(r) }}</div>
+            <div class="min-w-0 flex-1"><div class="truncate">{{ title(r) }}</div><div class="truncate text-xs text-mute">{{ rowSub(r) }}</div></div>
+            <div class="text-right text-sm" :class="delta(r,r.acc)>0?'text-deep':''">{{ (delta(r,r.acc)>0?'+':'') + fmt(Math.abs(delta(r,r.acc)), curOf(r)) }}
+              <div class="text-xs text-mute">{{ accName(r.acc) }}</div></div>
+          </div>
+        </div>
+      </div>
+      <div v-if="!groups.length" class="py-12 text-center text-mute"><div class="text-4xl">📗</div><p class="mt-2">這裡還沒有記錄</p></div>
+    </template>
+
+    <!-- 資產 -->
+    <template v-if="tab==='acc'">
+      <div v-for="g in accGroups" :key="g.k" class="mb-1">
+        <div class="mb-1.5 flex items-center justify-between px-1 text-sm">
+          <span>{{ g.name }} <span class="ml-1 rounded-full px-2 py-0.5 text-xs" :class="g.sum<0?'bg-rose/15 text-rose':'bg-soft text-deep'">{{ g.pct }}%</span></span>
+          <span class="text-mute">餘額 {{ money(g.sum) }}</span>
+        </div>
+        <div class="divide-y divide-line rounded-3xl bg-white px-4">
+          <div v-for="x in g.items" :key="x.a.id" class="flex cursor-pointer items-center gap-3 py-3.5" @click="openAcc(x.a)">
+            <div class="flex h-10 w-10 items-center justify-center rounded-2xl bg-paper text-xl">{{ groups[x.a.group][1] }}</div>
+            <div class="flex-1">{{ x.a.name }} <span v-if="x.a.include" class="text-deep">✓</span>
+              <div class="text-xs text-mute">{{ x.a.currency }}{{ x.a.credit?' · 信用帳戶':'' }}</div></div>
+            <div :class="x.b>=0?'':'text-rose'">{{ fmt(x.b, x.a.currency) }}</div>
+          </div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="mb-2 flex justify-between"><span>應收應付</span><span>{{ money(debtNet) }}</span></div>
+        <div v-for="d in openDebts" :key="d.r.id" class="flex cursor-pointer justify-between border-t border-line py-2 text-sm" @click="openRec(d.r)">
+          <span>{{ d.r.who }} · {{ title(d.r) }}</span>
+          <span :class="d.r.type==='recv'?'text-deep':'text-rose'">{{ fmt(d.left, d.r.currency) }}</span>
+        </div>
+        <div class="mt-3 flex gap-2">
+          <button class="btn" @click="newRec({type:'recv'})">＋ 應收</button>
+          <button class="btn" @click="newRec({type:'pay'})">＋ 應付</button>
+          <button class="btn" @click="newRec({type:'tr'})">⇄ 轉帳</button>
+        </div>
+      </div>
+    </template>
+
+    <!-- 專案 -->
+    <template v-if="tab==='proj'">
+      <div v-for="s in projStats" :key="s.p.id" class="card" @click="openProj(s.p)">
+        <div class="flex items-center gap-3">
+          <div class="flex h-11 w-11 items-center justify-center rounded-2xl bg-soft text-xl">{{ s.p.icon }}</div>
+          <div class="flex-1">{{ s.p.name }}<div class="text-xs text-mute">{{ s.p.stat?'統計專案':'手動專案' }}</div></div>
+          <div class="text-right">{{ fmt(s.spent) }}<div class="text-xs text-mute">{{ s.p.budget?'/ '+fmt(s.p.budget):'未設預算' }}</div></div>
+        </div>
+        <div v-if="s.p.budget" class="mt-3 h-1.5 overflow-hidden rounded-full bg-line"><div class="h-full rounded-full" :class="s.pct>100?'bg-rose':'bg-main'" :style="{width:Math.min(100,s.pct)+'%'}"></div></div>
+      </div>
+      <div v-if="!bookProjs.length" class="py-10 text-center text-mute">按右上角 ＋ 新增專案</div>
+    </template>
+
+    <!-- 報表 -->
+    <template v-if="tab==='report'">
+      <div class="noscroll flex gap-2 overflow-x-auto">
+        <button v-for="k in [['out','支出'],['in','收入']]" :key="k[0]" class="chip" :class="{on:rk===k[0]}" @click="rk=k[0]">{{ k[1] }}</button>
+        <button v-for="k in [['cat','類別'],['proj','專案'],['shop','商家']]" :key="k[0]" class="chip" :class="{on:rd===k[0]}" @click="rd=k[0]">{{ k[1] }}</button>
+      </div>
+      <div class="card">
+        <div v-if="!report.items.length" class="py-8 text-center text-mute">這個月沒有資料</div>
+        <template v-else>
+          <div class="mx-auto my-2 flex h-44 w-44 items-center justify-center rounded-full" :style="{background:report.grad}">
+            <div class="flex h-24 w-24 flex-col items-center justify-center rounded-full bg-white text-sm"><span class="text-xs text-mute">合計</span>{{ fmt(report.total) }}</div>
+          </div>
+          <div v-for="x in report.items" :key="x.k" class="mt-3 flex items-center gap-3 text-sm">
+            <span class="h-3 w-3 shrink-0 rounded-full" :style="{background:x.c}"></span>
+            <div class="min-w-0 flex-1"><div class="flex justify-between"><span class="truncate">{{ x.k }}</span><span>{{ fmt(x.v) }}</span></div>
+              <div class="mt-1 h-1 rounded-full bg-line"><div class="h-full rounded-full" :style="{width:x.pct+'%',background:x.c}"></div></div></div>
+          </div>
+        </template>
+      </div>
+    </template>
+
+    <!-- 設定 -->
+    <template v-if="tab==='set'">
+      <div class="card">
+        <div class="mb-2 flex items-center justify-between"><span>賬本</span><button class="chip on" @click="sh={k:'bookEdit',d:{id:'',name:'',base:'HKD'}}">＋</button></div>
+        <div v-for="b in db.books" :key="b.id" class="flex items-center justify-between py-1.5 text-sm">
+          <span>{{ b.name }} · {{ b.base }}</span>
+          <span><button class="text-deep" @click="cur=b.id">切換</button>
+            <button class="ml-3 text-rose" @click="delBook(b)">刪除</button></span>
+        </div>
+      </div>
+      <div class="card">
+        <div class="mb-2 flex items-center justify-between"><span>幣值與匯率</span><button class="chip on" @click="addCur">＋</button></div>
+        <p class="mb-2 text-xs text-mute">匯率是兌換成 {{ book.base }} 的值，可隨時修改。記帳時也能單獨設定該筆匯率。</p>
+        <div v-for="c in currencies" :key="c.code" class="flex items-center gap-2 py-1.5 text-sm">
+          <span class="w-14">{{ c.code }}</span>
+          <input v-model.number="db.rates[c.code]" type="number" step="0.0001" class="inp" :disabled="c.code===book.base">
+          <button v-if="c.code!==book.base" class="text-rose" @click="delCur(c.code)">✕</button>
+        </div>
+      </div>
+      <div class="card">
+        <div class="mb-2 flex items-center justify-between"><span>類別管理</span><button class="chip on" @click="openCat()">＋</button></div>
+        <div class="noscroll mb-2 flex gap-1.5 overflow-x-auto">
+          <button v-for="t in mainTypes" :key="t" class="chip" :class="{on:ct===t}" @click="ct=t">{{ types[t] }}</button>
+        </div>
+        <div class="divide-y divide-line text-sm">
+          <div v-for="(c,i) in db.cats[ct]" :key="c.n" class="flex items-center gap-2 py-2">
+            <span class="flex h-8 w-8 items-center justify-center rounded-full text-lg" :style="{background:c.color+'22'}">{{ c.i }}</span>
+            <div class="min-w-0 flex-1" @click="openCat(c)"><div>{{ c.n }}</div><div v-if="c.s.length" class="truncate text-xs text-mute">{{ c.s.length }} 個子類別</div></div>
+            <button class="px-1 text-deep" @click="moveCat(i,-1)">↑</button>
+            <button class="px-1 text-rose" @click="delCat(c)">✕</button>
+          </div>
+        </div>
+      </div>
+      <div class="card space-y-2">
+        <div class="mb-1">資料</div>
+        <button class="btn block w-full" @click="backup">備份</button>
+        <label class="btn block w-full cursor-pointer">還原<input type="file" accept=".json" class="hidden" @change="restore"></label>
+        <button class="btn del block w-full" @click="reset">清空重新開始</button>
+      </div>
+    </template>
+  </main>
+
+  <button v-if="tab!=='set'" class="fixed bottom-24 left-1/2 z-10 -translate-x-1/2 rounded-full bg-main px-7 py-3 text-white shadow-lg" @click="newRec()">＋ 記一筆</button>
+  <nav class="fixed bottom-3 left-1/2 z-10 flex w-[92%] max-w-[26rem] -translate-x-1/2 rounded-full bg-white/95 p-1.5 shadow-lg backdrop-blur">
+    <button v-for="n in nav" :key="n[0]" @click="tab=n[0]" class="flex flex-1 flex-col items-center rounded-full py-1 text-[11px]" :class="tab===n[0]?'bg-soft text-deep':'text-mute'">
+      <span class="text-lg leading-6">{{ n[2] }}</span>{{ n[1] }}
+    </button>
+  </nav>
+
+  <!-- 記帳 -->
+  <div v-if="f" class="fixed inset-0 z-20 mx-auto flex max-w-md flex-col bg-paper">
+    <div class="flex items-center justify-between p-3">
+      <button class="flex h-10 w-10 items-center justify-center rounded-full bg-soft" @click="f=null">✕</button>
+      <span class="text-lg">{{ f.id?'編輯記錄':'新增記錄' }}</span>
+      <button class="flex h-10 w-10 items-center justify-center rounded-full bg-main text-white" @click="saveRec">✓</button>
+    </div>
+    <div class="noscroll flex gap-3 overflow-x-auto border-b border-line px-4 pb-2 text-sm">
+      <button v-for="t in mainTypes" :key="t" @click="setType(t)" :class="f.type===t?'text-deep font-medium':'text-mute'">{{ types[t] }}</button>
+    </div>
+    <div class="flex-1 space-y-3 overflow-y-auto px-4 py-3">
+      <div class="grid grid-cols-5 gap-2">
+        <button v-for="c in formCats" :key="c.n" @click="f.cat=c.n;f.sub=''" class="rounded-2xl border-2 py-1.5 text-xs" :class="f.cat===c.n?'border-main':'border-transparent'">
+          <div class="mx-auto mb-1 flex h-11 w-11 items-center justify-center rounded-full text-xl" :style="{background:c.color+'33'}">{{ c.i }}</div>{{ c.n }}
+        </button>
+      </div>
+      <div v-if="subs.length" class="flex flex-wrap gap-1.5">
+        <button v-for="s in subs" :key="s" class="chip" :class="{on:f.sub===s}" @click="f.sub=f.sub===s?'':s">{{ s }}</button>
+      </div>
+
+      <div class="card space-y-2.5">
+        <div class="flex items-center gap-2">
+          <button class="chip on" @click="pickCur">{{ f.currency }}</button>
+          <button class="ml-auto text-2xl" :class="f.type==='inc'?'text-deep':'text-rose'" @click="pad=!pad">{{ f.expr||'0' }}</button>
+        </div>
+        <input v-model.trim="f.name" class="inp" placeholder="名稱">
+        <div v-if="f.type==='tr'" class="flex items-center gap-2">
+          <select v-model="f.acc" class="inp" @change="onAcc"><option v-for="a in bookAccs" :key="a.id" :value="a.id">{{ a.name }}</option></select>
+          <span>⇄</span>
+          <select v-model="f.to" class="inp"><option v-for="a in bookAccs" :key="a.id" :value="a.id">{{ a.name }}</option></select>
+        </div>
+        <div v-else class="grid grid-cols-2 gap-2">
+          <select v-model="f.acc" class="inp" @change="onAcc"><option v-for="a in bookAccs" :key="a.id" :value="a.id">{{ a.name }}</option></select>
+          <select v-if="!isDebt" v-model="f.proj" class="inp"><option value="">無專案</option><option v-for="p in manualProjs" :key="p.id" :value="p.id">{{ p.name }}</option></select>
+        </div>
+        <input v-if="isDebt" v-model.trim="f.who" class="inp" placeholder="對象">
+        <div class="grid grid-cols-2 gap-2">
+          <input v-if="f.type==='exp'" v-model.trim="f.shop" class="inp" placeholder="商家">
+          <select v-model="f.mode" class="inp"><option value="once">單次</option><option value="m">每月</option><option v-if="f.type==='exp'" value="inst">分期</option></select>
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <input v-model="f.date" type="date" class="inp">
+          <input v-model="f.time" type="time" class="inp">
+        </div>
+        <input v-model="f.tagText" class="inp" placeholder="#標籤 / 紅利回饋">
+        <textarea v-model.trim="f.note" rows="2" class="inp" placeholder="備註"></textarea>
+
+        <div class="rounded-xl bg-paper p-3 text-sm">
+          <div class="mb-1 text-deep">匯率（兌換成 {{ book.base }}）</div>
+          <div class="flex items-center gap-2">
+            <input v-model.number="f.rate" type="number" step="0.0001" class="inp">
+            <button class="chip" @click="f.rate=rateOf(f.currency)">用目前匯率</button>
+          </div>
+        </div>
+
+        <div class="rounded-xl bg-paper p-3 text-sm">
+          <div class="mb-1 text-deep">入帳方式</div>
+          <div class="flex flex-wrap gap-1.5">
+            <button class="chip" :class="{on:f.pm==='now'}" @click="f.pm='now'">立即</button>
+            <button class="chip" :class="{on:f.pm==='rem'}" @click="f.pm='rem'">提醒入帳</button>
+            <button class="chip" :class="{on:f.pm==='late'}" @click="f.pm='late'">延後入帳</button>
+          </div>
+          <input v-if="f.pm==='late'" v-model="f.post" type="date" class="inp mt-2">
+        </div>
+
+        <div v-if="f.type==='exp' && !f.id" class="rounded-xl bg-paper p-3 text-sm">
+          <div class="mb-1 flex justify-between"><span class="text-deep">代墊拆帳</span><button class="chip" @click="f.splits.push({who:'',amt:''})">＋ 對象</button></div>
+          <div v-for="(s,i) in f.splits" :key="i" class="mt-1 flex gap-1">
+            <input v-model.trim="s.who" class="inp" placeholder="對象"><input v-model="s.amt" type="number" class="inp" placeholder="金額">
+            <button class="text-rose" @click="f.splits.splice(i,1)">✕</button>
+          </div>
+        </div>
+      </div>
+
+      <div v-if="f.id" class="flex gap-2">
+        <button class="btn del" @click="delRec">刪除</button>
+      </div>
+    </div>
+    <div v-if="pad" class="grid grid-cols-4 gap-2 bg-main p-3">
+      <button v-for="k in keys" :key="k" class="key" @click="press(k)">{{ k==='OK'?'完成':k }}</button>
+    </div>
+  </div>
+
+  <!-- 彈窗 -->
+  <div v-if="sh" class="fixed inset-0 z-30 flex items-end justify-center bg-black/30" @click.self="sh=null">
+    <div class="max-h-[90vh] w-full max-w-md space-y-3 overflow-y-auto rounded-t-[28px] bg-paper p-5 pb-8">
+
+      <template v-if="sh.k==='books'">
+        <div class="text-lg">切換賬本</div>
+        <button v-for="b in db.books" :key="b.id" class="btn block w-full text-left" @click="cur=b.id;sh=null">{{ b.name }} · {{ b.base }}</button>
+      </template>
+
+      <template v-if="sh.k==='bookEdit'">
+        <div class="text-lg">新增賬本</div>
+        <input v-model.trim="sh.d.name" class="inp" placeholder="賬本名稱，例如 旅行">
+        <select v-model="sh.d.base" class="inp"><option v-for="c in currencies" :key="c.code" :value="c.code">{{ c.code }}</option></select>
+        <button class="btn pri w-full" @click="saveBook">建立</button>
+      </template>
+
+      <template v-if="sh.k==='acc'">
+        <div class="text-lg">{{ sh.d.id?'帳戶資訊':'新增帳戶' }}</div>
+        <div class="card space-y-2.5 text-sm">
+          <label class="block">名稱<input v-model.trim="sh.d.name" class="inp mt-1"></label>
+          <label class="block">主幣種<select v-model="sh.d.currency" class="inp mt-1"><option v-for="c in currencies" :key="c.code" :value="c.code">{{ c.code }}</option></select></label>
+          <label class="block">帳戶分組<select v-model="sh.d.group" class="inp mt-1"><option v-for="(g,k) in groups" :key="k" :value="k">{{ g[0] }}</option></select></label>
+          <label class="block">初始金額<input v-model="sh.bal" type="number" class="inp mt-1"></label>
+          <label class="flex items-center justify-between">信用帳戶<input v-model="sh.d.credit" type="checkbox" class="h-5 w-5"></label>
+          <template v-if="sh.d.credit">
+            <label class="block">信用額度<input v-model="sh.d.limit" type="number" class="inp mt-1"></label>
+            <div class="grid grid-cols-2 gap-2">
+              <label>結帳日<input v-model="sh.d.close" type="number" min="1" max="31" class="inp mt-1"></label>
+              <label>繳款日<input v-model="sh.d.due" type="number" min="1" max="31" class="inp mt-1"></label>
+            </div>
+          </template>
+          <label class="flex items-center justify-between">納入總餘額<input v-model="sh.d.include" type="checkbox" class="h-5 w-5"></label>
+          <label class="block">對存帳戶
+            <select v-model="sh.d.linked" class="inp mt-1"><option value="">無</option><option v-for="a in bookAccs.filter(a=>a.id!==sh.d.id)" :key="a.id" :value="a.id">{{ a.name }}</option></select>
+          </label>
+        </div>
+        <div class="flex gap-2">
+          <button v-if="sh.d.id" class="btn del" @click="delAcc">刪除</button>
+          <button class="btn pri" @click="saveAcc">儲存</button>
+        </div>
+      </template>
+
+      <template v-if="sh.k==='proj'">
+        <div class="text-lg">{{ sh.d.id?'專案':'新增專案' }}</div>
+        <input v-model.trim="sh.d.name" class="inp" placeholder="專案名稱">
+        <div class="grid grid-cols-2 gap-2">
+          <select v-model="sh.d.cycle" class="inp"><option value="m">每月</option><option value="all">累計</option></select>
+          <input v-model="sh.d.budget" type="number" class="inp" placeholder="預算">
+        </div>
+        <div class="flex gap-2">
+          <button class="chip" :class="{on:!sh.d.stat}" @click="sh.d.stat=false">手動</button>
+          <button class="chip" :class="{on:sh.d.stat}" @click="sh.d.stat=true">統計</button>
+        </div>
+        <div class="flex gap-2">
+          <button v-if="sh.d.id" class="btn del" @click="delProj">刪除</button>
+          <button class="btn pri" @click="saveProj">儲存</button>
+        </div>
+      </template>
+
+      <template v-if="sh.k==='cat'">
+        <div class="text-lg">{{ sh.old?'編輯':'新增' }}類別</div>
+        <div class="flex gap-2">
+          <input v-model.trim="sh.i" class="inp" style="width:64px;text-align:center" maxlength="4">
+          <input v-model.trim="sh.n" class="inp" placeholder="名稱">
+        </div>
+        <input v-model="sh.color" type="color" class="h-10 w-full">
+        <div v-if="ct==='exp'">
+          <div v-for="(s,i) in sh.s" :key="i" class="mt-1 flex gap-1">
+            <input v-model.trim="s" class="inp"><button class="text-rose" @click="sh.s.splice(i,1)">✕</button>
+          </div>
+          <button class="chip mt-2" @click="sh.s.push('')">＋ 子類別</button>
+        </div>
+        <button class="btn pri w-full" @click="saveCat">儲存</button>
+      </template>
+    </div>
+  </div>
+
+  <div v-if="msg" class="fixed left-1/2 top-4 z-40 -translate-x-1/2 rounded-full bg-ink px-5 py-2 text-sm text-white">{{ msg }}</div>
+</div>
+
+<script>
+const KEY = 'vsbook_v1';
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const r2 = n => Math.round((Number(n) || 0) * 100) / 100;
+const p2 = n => String(n).padStart(2, '0');
+const ymd = d => d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate());
+const TODAY = ymd(new Date());
+const pd = s => { const a = s.split('-').map(Number); return new Date(a[0], a[1] - 1, a[2] || 1); };
+const dim = (y, m) => new Date(y, m + 1, 0).getDate();
+const addM = (s, k) => { const d = pd(s); d.setMonth(d.getMonth() + k); return ymd(d); };
+const clone = o => JSON.parse(JSON.stringify(o));
+const sum = (arr, fn) => r2(arr.reduce((s, x) => s + fn(x), 0));
+
+const TYPES = { exp:'支出', inc:'收入', tr:'轉帳', recv:'應收款項', pay:'應付款項', sys:'系統', refund:'退款', collect:'收款', repay:'還款' };
+const MAIN = ['exp','inc','tr','recv','pay','sys'];
+const GROUPS = {
+  cash:['現金帳戶','👛'], bank:['銀行帳戶','🏦'], stored:['儲值帳戶','💳'],
+  card:['信用帳戶','💳'], voucher:['禮券','🎟️'], points:['紅利點數','🎁'],
+  insurance:['保單','🛡️'], stock:['證券戶','📈'], crypto:['加密貨幣','₿'], other:['其他','📦']
+};
+const PAL = ['#e6b84d','#5b9bd5','#b07cc8','#d46a6a','#9aa39a','#e07a5f','#6c9a8b','#f2cc8f','#81b29a','#e07a5f','#8aa087'];
+
+function defCats() {
+  const exp = [
+    ['飲食','🍜','#e6b84d',['早餐','午餐','晚餐','宵夜','飲料','點心','外食']],
+    ['交通','🚌','#5b9bd5',['捷運','公車','計程車','加油','停車','高速公路','高鐵','飛機','共享單車','渡輪','其他']],
+    ['娛樂','🎤','#b07cc8',['電影','遊戲','訂閱','演唱會','旅遊','書籍','運動','展覽','串流','其他']],
+    ['購物','🛍️','#d46a6a',['日用品','服飾','3C','美妝','家電','食品','書籍','其他']],
+    ['個人','👤','#9aa39a',['理髮','護膚','健身','課程','其他']],
+    ['醫療','💊','#e07a5f',['看診','藥品','牙科','保健','其他']],
+    ['家居','🏠','#5b9bd5',['房租','水電','網路','家具','清潔','其他']],
+    ['家庭','👨‍👩‍👧','#e6b84d',['育兒','寵物','紅包','其他']],
+    ['生活','🧺','#81b29a',['洗衣','理髮','雜費','其他']],
+    ['學習','📚','#f2cc8f',['書籍','課程','文具','其他']],
+    ['其他','📦','#8aa087',['其他']]
+  ];
+  const one = (arr, color) => arr.map(n => ({ n, i:'💰', color, s:[], h:false }));
+  return {
+    exp: exp.map(c => ({ n:c[0], i:c[1], color:c[2], s:c[3], h:false })),
+    inc: one(['薪水','零用錢','豬仔錢罌','獎金','投資','收款','彩券','利息'], '#e6b84d'),
+    tr: one(['轉帳','提款','存款','退款','兌換'], '#e07a5f'),
+    recv: one(['借出','代付','報帳'], '#6c9a8b'),
+    pay: one(['借入','信貸','車貸','房貸'], '#d46a6a'),
+    sys: one(['帳單分期','信用卡繳款','手續費','折扣','紅利回饋','餘額調整','多類別','利息支出','利息收入'], '#e07a5f')
+  };
+}
+
+const mk = o => Object.assign({ id:uid(), book:'', type:'exp', cat:'飲食', sub:'', amt:0, currency:'HKD', rate:1,
+  acc:'', to:'', proj:'', name:'', shop:'', who:'', tags:[], date:TODAY, time:'', note:'', ref:'', grp:'',
+  pending:false, post:'', ts:Date.now() }, o);
+const mkA = o => Object.assign({ id:uid(), book:'', name:'', group:'cash', currency:'HKD', init:0,
+  credit:false, limit:0, close:20, due:5, include:true, linked:'' }, o);
+
+function blank() {
+  const b = { id:'b1', name:'總賬本', base:'HKD' };
+  return {
+    books:[b], cur:'b1',
+    rates:{ HKD:1, USD:7.8, JPY:0.052, EUR:8.5, GBP:9.9, CNY:1.08, TWD:0.25, KRW:0.0055 },
+    cats:defCats(), mem:{}, tpls:[], rules:[],
+    accs:[
+      mkA({ id:'a1', book:'b1', name:'Cash', group:'cash', init:500 }),
+      mkA({ id:'a2', book:'b1', name:'Hang Seng Bank', group:'bank', init:10000 }),
+      mkA({ id:'a3', book:'b1', name:'Payme', group:'stored', init:200 }),
+      mkA({ id:'a4', book:'b1', name:'信用卡', group:'card', credit:true, limit:50000, init:0 }),
+      mkA({ id:'a5', book:'b1', name:'JPY', group:'other', currency:'JPY', init:0 })
+    ],
+    projs:[{ id:'p1', book:'b1', name:'生活', icon:'🏠', cycle:'m', budget:20000, stat:false }]
+  };
+}
+const valid = o => o && Array.isArray(o.books) && Array.isArray(o.accs);
+function load() {
+  try { const o = JSON.parse(localStorage.getItem(KEY)); if (valid(o)) return o; } catch(e) {}
+  return blank();
+}
+
+const app = Vue.createApp({
+  data() {
+    return { db:load(), today:TODAY, types:TYPES, groups:GROUPS, mainTypes:MAIN,
+      nav:[['home','明細','📒'],['acc','資產','👛'],['proj','專案','🎯'],['report','報表','📊'],['set','設定','⚙️']],
+      keys:['7','8','9','⌫','4','5','6','+','1','2','3','-','.','0','C','OK'],
+      tab:'home', month:TODAY.slice(0,7), q:'', cal:false, day:'', rk:'out', rd:'cat', hide:false, ct:'exp',
+      f:null, pad:true, sh:null, msg:'', timer:null };
+  },
+  watch:{ db:{ deep:true, handler(){ try{ localStorage.setItem(KEY, JSON.stringify(this.db)); }catch(e){} } } },
+  computed:{
+    book(){ return this.db.books.find(b=>b.id===this.db.cur) || this.db.books[0]; },
+    cur(){ return this.db.cur; },
+    bookAccs(){ return this.db.accs.filter(a=>a.book===this.book.id); },
+    bookRecs(){ return this.db.recs.filter(r=>r.book===this.book.id); },
+    bookProjs(){ return this.db.projs.filter(p=>p.book===this.book.id); },
+    manualProjs(){ return this.bookProjs.filter(p=>!p.stat); },
+    currencies(){ return Object.keys(this.db.rates).map(code=>({code, rate:this.db.rates[code]})); },
+    navName(){ return this.nav.find(n=>n[0]===this.tab)[1]; },
+    monthText(){ const [y,m]=this.month.split('-'); return y+'年'+(+m)+'月'; },
+    sorted(){ return this.bookRecs.slice().sort((a,b)=>b.date.localeCompare(a.date)||b.ts-a.ts); },
+    mRecs(){ return this.sorted.filter(r=>r.date.startsWith(this.month)); },
+    mOut(){ return sum(this.mRecs, r=>this.toBase(r.type==='exp'?r.amt:0, r)); },
+    mIn(){ return sum(this.mRecs, r=>this.toBase(r.type==='inc'?r.amt:0, r)); },
+    reminders(){ return this.sorted.filter(r=>r.pending && r.date<=TODAY); },
+    groups(){
+      let rs = this.mRecs;
+      if(this.q){ const q=this.q.toLowerCase(); rs=this.sorted.filter(r=>[this.title(r),r.cat,r.shop,r.who,r.tags.join(' ')].join(' ').toLowerCase().includes(q)); }
+      else if(this.day) rs=rs.filter(r=>r.date===this.day);
+      const out=[];
+      rs.forEach(r=>{
+        let g=out[out.length-1];
+        if(!g||g.d!==r.date){ g={d:r.date,items:[],out:0,inc:0}; out.push(g); }
+        g.items.push(r);
+        g.out=r2(g.out+this.toBase(r.type==='exp'?r.amt:0,r));
+        g.inc=r2(g.inc+this.toBase(r.type==='inc'?r.amt:0,r));
+      });
+      return out;
+    },
+    calPad(){ return pd(this.month).getDay(); },
+    calDays(){
+      const n=dim(+this.month.slice(0,4), +this.month.slice(5)-1), arr=[];
+      for(let i=1;i<=n;i++){ const ds=this.month+'-'+p2(i); arr.push({n:i,d:ds,v:sum(this.mRecs.filter(r=>r.date===ds),r=>r.type==='exp'?r.amt:0)}); }
+      return arr;
+    },
+    bals(){ return this.bookAccs.map(a=>({a, b:this.bal(a)})); },
+    accGroups(){
+      const total = Math.abs(sum(this.bals, x=>this.toBase(x.b, {currency:x.a.currency, rate:this.rateOf(x.a.currency)}))) || 1;
+      return Object.keys(GROUPS).map(k=>{
+        const items=this.bals.filter(x=>x.a.group===k);
+        const s = sum(items, x=>this.toBase(x.b, {currency:x.a.currency, rate:this.rateOf(x.a.currency)}));
+        return {k, name:GROUPS[k][0], items, sum:s, pct:Math.round(Math.abs(s)/total*100)};
+      }).filter(g=>g.items.length);
+    },
+    assets(){ return sum(this.bals.filter(x=>x.a.include), x=>Math.max(0, this.toBase(x.b,{currency:x.a.currency,rate:this.rateOf(x.a.currency)}))); },
+    debts(){ return sum(this.bals.filter(x=>x.a.include), x=>Math.max(0, -this.toBase(x.b,{currency:x.a.currency,rate:this.rateOf(x.a.currency)}))); },
+    netAssets(){ return r2(this.assets - this.debts); },
+    openDebts(){
+      return this.sorted.filter(r=>(r.type==='recv'||r.type==='pay')&&!r.pending)
+        .map(r=>({r, left:r2(r.amt - sum(this.bookRecs.filter(x=>x.ref===r.id), x=>x.amt))})).filter(d=>d.left>0);
+    },
+    debtNet(){ return sum(this.openDebts, d=>this.toBase(d.r.type==='recv'?d.left:-d.left, d.r)); },
+    bills(){ return this.bookAccs.filter(a=>a.credit).map(a=>({a, left:Math.max(0,-this.bal(a)), due:(a.due||5)+'日'})).filter(b=>b.left>0); },
+    formCats(){ return this.f ? this.db.cats[this.f.type] : []; },
+    subs(){ const c=this.f && this.db.cats[this.f.type].find(c=>c.n===this.f.cat); return c?c.s:[]; },
+    isDebt(){ return this.f && (this.f.type==='recv'||this.f.type==='pay'); },
+    projStats(){
+      return this.bookProjs.map(p=>{
+        const spent = sum(this.bookRecs.filter(r=>r.proj===p.id && (!p.cycle||p.cycle==='m'?r.date.startsWith(TODAY.slice(0,7)):true) && r.type==='exp'), r=>this.toBase(r.amt,r));
+        return {p, spent, pct:p.budget?spent/p.budget*100:0};
+      });
+    },
+    report(){
+      const g={};
+      this.mRecs.forEach(r=>{
+        const v = this.rk==='out' ? (r.type==='exp'?this.toBase(r.amt,r):0) : (r.type==='inc'?this.toBase(r.amt,r):0);
+        if(!v) return;
+        const k = this.rd==='cat'?r.cat : this.rd==='proj'?(this.projName(r.proj)||'無專案') : (r.shop||'未填商家');
+        g[k]=r2((g[k]||0)+v);
+      });
+      const items=Object.keys(g).map(k=>({k,v:g[k]})).sort((a,b)=>b.v-a.v);
+      const total=sum(items,x=>x.v); let acc=0;
+      const stops=items.map((x,i)=>{ x.c=PAL[i%PAL.length]; x.pct=x.v/total*100; const s=acc; acc+=x.pct; return `${x.c} ${s}% ${acc}%`; });
+      return {items, total, grad:`conic-gradient(${stops.join(',')})`};
+    }
+  },
+  methods:{
+    toast(m){ this.msg=m; clearTimeout(this.timer); this.timer=setTimeout(()=>this.msg='',2200); },
+    rateOf(c){ return this.db.rates[c] || 1; },
+    toBase(amt, r){ return r2(amt * (r.rate || this.rateOf(r.currency || this.book.base))); },
+    fmt(n, c){ n=r2(n); const s=(n<0?'-':'') + Math.abs(n).toLocaleString('en-US',{maximumFractionDigits:2}); return (c||this.book.base)==='JPY' ? '¥'+s : (c||this.book.base)==='USD' ? '$'+s : (c||this.book.base)+s; },
+    money(n){ return this.hide ? '***' : this.fmt(n); },
+    dLabel(s){ const d=pd(s); return (d.getMonth()+1)+'月'+d.getDate()+'日 '+(s===TODAY?'今天':'週'+'日一二三四五六'[d.getDay()]); },
+    shift(k){ this.month=addM(this.month+'-01',k).slice(0,7); this.day=''; },
+    goToday(){ this.month=TODAY.slice(0,7); this.day=''; },
+    title(r){ return r.name||r.sub||r.cat||TYPES[r.type]; },
+    accName(id){ const a=this.db.accs.find(a=>a.id===id); return a?a.name:'—'; },
+    projName(id){ const p=this.bookProjs.find(p=>p.id===id); return p?p.name:''; },
+    curOf(r){ return r.currency || this.book.base; },
+    icon(r){ const c=this.db.cats[r.type]&&this.db.cats[r.type].find(c=>c.n===r.cat); return c?c.i:'📦'; },
+    rowSub(r){ return [r.shop, r.who, this.projName(r.proj), r.pending?'🔔待確認':''].filter(Boolean).join(' · ') || r.cat; },
+    bal(a){ return r2(a.init + sum(this.bookRecs.filter(r=>!r.pending && (r.post||r.date)<=TODAY), r=>this.delta(r, a.id))); },
+    delta(r, a){
+      if(r.type==='tr') return (r.acc===a?-r.amt:0) + (r.to===a?r.amt:0);
+      if(r.acc!==a) return 0;
+      return ['exp','recv','repay'].includes(r.type) ? -r.amt : r.amt;
+    },
+    calc(s){ let t=0, sign=1, cur=''; for(const ch of String(s)+'#'){ if(ch==='+'||ch==='-'||ch==='#'){ t+=sign*(parseFloat(cur)||0); sign=ch==='-'?-1:1; cur=''; } else cur+=ch; } return r2(t); },
+
+    /* 記帳 */
+    newRec(src){
+      src=clone(src||{});
+      const type=src.type||'exp';
+      const acc=this.bookAccs[0];
+      this.f=Object.assign(mk({book:this.book.id, type, cat:this.db.cats[type][0].n, acc:acc?acc.id:'', currency:acc?acc.currency:this.book.base, rate:this.rateOf(acc?acc.currency:this.book.base)}), src, {id:'', expr:src.amt?String(src.amt):'', tagText:(src.tags||[]).join(' '), mode:'once', pm:'now', splits:[], time:new Date().toTimeString().slice(0,5)});
+      this.pad=true;
+    },
+    openRec(r){ this.f=Object.assign(clone(r), {expr:String(r.amt), tagText:r.tags.join(' '), mode:'once', pm:r.pending?'rem':r.post?'late':'now', splits:[]}); this.pad=false; },
+    setType(t){ this.f.type=t; this.f.cat=this.db.cats[t][0].n; this.f.sub=''; },
+    onAcc(){ const a=this.bookAccs.find(a=>a.id===this.f.acc); if(a){ this.f.currency=a.currency; this.f.rate=this.rateOf(a.currency); } },
+    pickCur(){ const codes=Object.keys(this.db.rates); const i=codes.indexOf(this.f.currency); this.f.currency=codes[(i+1)%codes.length]; this.f.rate=this.rateOf(this.f.currency); },
+    press(k){
+      let s=this.f.expr; const last=s.slice(-1), cur=s.split(/[+-]/).pop();
+      if(k==='OK') return this.saveRec();
+      if(k==='C') s='';
+      else if(k==='⌫') s=s.slice(0,-1);
+      else if(k==='+'||k==='-'){ if(s) s=(last==='+'||last==='-'?s.slice(0,-1):s)+k; }
+      else if(k==='.'){ if(!cur.includes('.')) s+=(cur?'':'0')+'.'; }
+      else if(s.length<18) s=(cur==='0'?s.slice(0,-1):s)+k;
+      this.f.expr=s;
+    },
+    saveRec(){
+      const f=this.f, amt=this.calc(f.expr);
+      if(!(amt>0)) return this.toast('請輸入金額');
+      const r=mk({id:f.id||uid(), book:this.book.id, type:f.type, cat:f.cat, sub:f.sub, amt, currency:f.currency, rate:f.rate||1,
+        acc:f.acc, to:f.type==='tr'?f.to:'', proj:f.proj, name:f.name, shop:f.shop, who:f.who,
+        tags:f.tagText.split(/[\s,#]+/).filter(Boolean), date:f.date, time:f.time, note:f.note,
+        pending:f.pm==='rem', post:f.pm==='late'?f.post:'', ts:f.ts||Date.now()});
+      if(f.id) this.db.recs=this.db.recs.map(x=>x.id===r.id?r:x);
+      else this.db.recs.push(r);
+      this.f=null; this.toast('記好了');
+    },
+    delRec(){ if(confirm('確定刪除？')){ this.db.recs=this.db.recs.filter(r=>r.id!==this.f.id); this.f=null; } },
+    confirmRec(r){ r.pending=false; if(r.date>TODAY) r.date=TODAY; this.toast('已入帳'); },
+    payBill(a){ const from=this.bookAccs.find(x=>x.group==='bank')||this.bookAccs[0]; this.newRec({type:'tr', cat:'信用卡繳款', acc:from.id, to:a.id, amt:Math.max(0,-this.bal(a)), name:'繳'+a.name}); },
+
+    /* 帳戶 */
+    openAcc(a){ const d=a?clone(a):mkA({book:this.book.id, currency:this.book.base}); this.sh={k:'acc', d, bal:a?this.bal(a):0}; },
+    saveAcc(){
+      const d=clone(this.sh.d);
+      if(!d.name) return this.toast('請填寫名稱');
+      d.init=r2(this.sh.bal);
+      if(d.id && this.db.accs.some(a=>a.id===d.id)) this.db.accs=this.db.accs.map(a=>a.id===d.id?d:a);
+      else { d.id=uid(); d.book=this.book.id; this.db.accs.push(d); }
+      this.sh=null;
+    },
+    delAcc(){
+      if(this.bookAccs.length<2) return this.toast('至少保留一個帳戶');
+      if(this.bookRecs.some(r=>r.acc===this.sh.d.id||r.to===this.sh.d.id)) return this.toast('還有記錄，無法刪除');
+      this.db.accs=this.db.accs.filter(a=>a.id!==this.sh.d.id); this.sh=null;
+    },
+
+    /* 專案 */
+    openProj(p){ this.sh={k:'proj', d:p?clone(p):{id:'',name:'',icon:'✈️',cycle:'m',budget:'',stat:false,book:this.book.id}}; },
+    saveProj(){
+      const d=clone(this.sh.d); if(!d.name) return this.toast('請填寫名稱');
+      d.budget=r2(d.budget);
+      if(d.id) this.db.projs=this.db.projs.map(p=>p.id===d.id?d:p);
+      else { d.id=uid(); d.book=this.book.id; this.db.projs.push(d); }
+      this.sh=null;
+    },
+    delProj(){ this.db.projs=this.db.projs.filter(p=>p.id!==this.sh.d.id); this.sh=null; },
+
+    /* 類別 */
+    openCat(c){ this.sh=c?{k:'cat',old:c.n,n:c.n,i:c.i,color:c.color,s:c.s.slice()}:{k:'cat',old:'',n:'',i:'🌟',color:'#8aa087',s:[]}; },
+    saveCat(){
+      const s=this.sh, list=this.db.cats[this.ct];
+      if(!s.n) return this.toast('請填寫名稱');
+      const c={n:s.n, i:s.i||'📦', color:s.color, s:s.s.filter(Boolean), h:false};
+      if(s.old) list.splice(list.findIndex(x=>x.n===s.old),1,c);
+      else list.push(c);
+      this.sh=null;
+    },
+    delCat(c){
+      if(this.db.cats[this.ct].length<2) return this.toast('至少保留一個類別');
+      if(confirm('刪除「'+c.n+'」？')) this.db.cats[this.ct]=this.db.cats[this.ct].filter(x=>x.n!==c.n);
+    },
+    moveCat(i,k){ const l=this.db.cats[this.ct]; if(i+k<0||i+k>=l.length) return; const [c]=l.splice(i,1); l.splice(i+k,0,c); },
+
+    /* 賬本與幣值 */
+    saveBook(){
+      const d=this.sh.d; if(!d.name) return this.toast('請填寫名稱');
+      const id=uid(); this.db.books.push({id, name:d.name, base:d.base});
+      this.db.accs.push(mkA({book:id, name:'現金', group:'cash', currency:d.base}));
+      this.db.cur=id; this.sh=null;
+    },
+    delBook(b){
+      if(this.db.books.length<2) return this.toast('至少保留一個賬本');
+      if(confirm('刪除「'+b.name+'」及其中的帳戶與記錄？')){
+        this.db.books=this.db.books.filter(x=>x.id!==b.id);
+        this.db.accs=this.db.accs.filter(a=>a.book!==b.id);
+        this.db.recs=this.db.recs.filter(r=>r.book!==b.id);
+        this.db.projs=this.db.projs.filter(p=>p.book!==b.id);
+        if(this.db.cur===b.id) this.db.cur=this.db.books[0].id;
+      }
+    },
+    addCur(){ const code=prompt('幣值代碼（例如 AUD）'); if(!code) return; const rate=prompt('兌換成 '+this.book.base+' 的匯率'); if(rate) this.db.rates[code.toUpperCase()]=Number(rate)||1; },
+    delCur(code){ if(confirm('刪除 '+code+'？')) delete this.db.rates[code]; },
+
+    /* 資料 */
+    backup(){ const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([JSON.stringify(this.db)],{type:'application/json'})); a.download='vsbook-'+TODAY+'.json'; a.click(); },
+    restore(e){ const f=e.target.files[0]; if(!f) return; f.text().then(t=>{ const o=JSON.parse(t); if(!valid(o)) throw 0; if(confirm('還原會覆蓋目前資料')) this.db=o; }).catch(()=>this.toast('無效的備份')); },
+    reset(){ if(confirm('清空所有資料？')) this.db=blank(); }
+  }
+});
+app.mount('#app');
+</script>
+</body>
+</html>
